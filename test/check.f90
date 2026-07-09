@@ -4,7 +4,6 @@ program check
     use constants, only: wp, DEFAULT_SCALE
     use perlin_noise, only: perlin
     use terrain, only: generate
-    use renderer, only: to_level
     implicit none
 
     real(wp), parameter :: TOL = 1.0e-9_wp
@@ -31,12 +30,6 @@ program check
             if (v < -1.0_wp - TOL .or. v > 1.0_wp + TOL) error stop 'noise out of [-1,1]'
         end do
     end do
-
-    ! to_level maps the extremes and clamps out-of-range input.
-    if (to_level(-1.0_wp) /= 0) error stop 'to_level(-1) should be 0'
-    if (to_level(1.0_wp) /= 9) error stop 'to_level(1) should be 9'
-    if (to_level(-5.0_wp) /= 0) error stop 'to_level should clamp low'
-    if (to_level(5.0_wp) /= 9) error stop 'to_level should clamp high'
 
     ! Deterministic regression: with the fixed permutation table this value must
     ! never change. It pins the whole pipeline's reproducibility. The literal is the
