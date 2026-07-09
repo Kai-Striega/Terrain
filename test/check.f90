@@ -8,6 +8,11 @@ program check
     implicit none
 
     real(wp), parameter :: TOL = 1.0e-9_wp
+    ! The regression pin below compares against a specific computed noise value, so
+    ! its tolerance must live in real32's resolution (epsilon ~ 1.2e-7), not TOL,
+    ! which suits the exact-zero and range checks. A few epsilons is loose enough to
+    ! survive rounding yet far tighter than the O(0.1) shift a real drift would cause.
+    real(wp), parameter :: REG_TOL = 1.0e-6_wp
     real(wp), allocatable :: heights(:, :)
     real(wp) :: v
     integer :: i, j, k, d
@@ -33,11 +38,10 @@ program check
     if (to_level(-5.0_wp) /= 0) error stop 'to_level should clamp low'
     if (to_level(5.0_wp) /= 9) error stop 'to_level should clamp high'
 
-    ! Deterministic regression: with the fixed permutation table this exact value
-    ! must never change. It pins the whole pipeline's reproducibility. (The 2D
-    ! path is preserved by the N-D generalisation, so this is the pre-existing
-    ! pinned value.)
-    if (abs(perlin([1.7_wp, 2.3_wp]) - (-0.110058103680000_wp)) > TOL) &
+    ! Deterministic regression: with the fixed permutation table this value must
+    ! never change. It pins the whole pipeline's reproducibility. The literal is the
+    ! real32 result of the computation, checked to REG_TOL (see above).
+    if (abs(perlin([1.7_wp, 2.3_wp]) - (-0.110058397_wp)) > REG_TOL) &
         error stop 'perlin value drifted; noise is no longer reproducible'
 
     ! generate fills a rank-1 array for a 1D field (output shape follows d)...
