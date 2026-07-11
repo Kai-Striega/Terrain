@@ -1,9 +1,11 @@
 program check
     ! Simple assertion-based tests. Any failure calls error stop, which fpm
     ! reports as a failing test.
-    use constants, only: wp, DEFAULT_SCALE
+    use constants, only: wp, DEFAULT_SCALE, DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, &
+                         DEFAULT_LACUNARITY
     use perlin_noise, only: perlin
-    use fbm_noise, only: fbm, fractal
+    use fbm_noise, only: fbm, fractal, set_fbm_params
+    use io, only: terrain_config, read_config
     use terrain, only: generate
     implicit none
 
@@ -86,6 +88,54 @@ program check
                 error stop '4D-slice grid value out of range'
         end do
     end do
+
+    ! The output axes get no special treatment: their offset is the base the sweep
+    ! starts from. With a base of 0.2 and scale 0.1 (two steps), a line must match
+    ! the zero-base line shifted by two cells: lb(i) == l0(i+2).
+    block
+        real(wp) :: l0(8), lb(6)
+        call generate(l0, 0.1_wp, [0.0_wp], perlin)
+        call generate(lb, 0.1_wp, [0.2_wp], perlin)
+        do i = 1, size(lb)
+            if (abs(lb(i) - l0(i + 2)) > REG_TOL) error stop 'axis-1 offset not applied uniformly'
+        end do
+    end block
+
+    ! Config round-trip: a namelist file parses into terrain_config, and a key
+    ! omitted from the file keeps its default.
+    block
+        type(terrain_config) :: cfg
+        integer :: u
+        open (newunit=u, file='test_config.nml', status='replace', action='write')
+        write (u, '(A)') '&terrain'
+        write (u, '(A)') '  dims = 3'
+        write (u, '(A)') '  width = 32'
+        write (u, '(A)') '  height = 16'
+        write (u, '(A)') '  scale = 0.05'
+        write (u, '(A)') '  octaves = 3'
+        write (u, '(A)') '  offsets = 0.25, 0.75'
+        write (u, '(A)') '/'
+        close (u)
+        call read_config('test_config.nml', cfg)
+        open (newunit=u, file='test_config.nml', status='old')
+        close (u, status='delete')
+
+        if (cfg%dims /= 3) error stop 'config dims not parsed'
+        if (cfg%width /= 32 .or. cfg%height /= 16) error stop 'config extents not parsed'
+        if (abs(cfg%scale - 0.05_wp) > REG_TOL) error stop 'config scale not parsed'
+        if (cfg%octaves /= 3) error stop 'config octaves not parsed'
+        if (abs(cfg%offsets(1) - 0.25_wp) > REG_TOL) error stop 'config offsets not parsed'
+        ! persistence omitted from the file, so it must keep its default.
+        if (abs(cfg%persistence - DEFAULT_PERSISTENCE) > REG_TOL) &
+            error stop 'omitted config key should keep its default'
+    end block
+
+    ! set_fbm_params threads through to bare fbm: with a single octave fbm reduces
+    ! to plain perlin. Reset to defaults afterwards so the module state is clean.
+    call set_fbm_params(1, 0.5_wp, 2.0_wp)
+    if (abs(fbm([1.7_wp, 2.3_wp]) - perlin([1.7_wp, 2.3_wp])) > REG_TOL) &
+        error stop 'set_fbm_params did not reach fbm'
+    call set_fbm_params(DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, DEFAULT_LACUNARITY)
 
     print '(A)', 'All tests passed.'
 end program check

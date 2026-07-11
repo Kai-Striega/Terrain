@@ -1,10 +1,21 @@
 module io
-    ! Parses and validates command-line arguments, and writes terrain output.
-    use constants, only: wp
+    ! Reads and validates the run configuration from a namelist file, and writes
+    ! terrain output.
+    use constants, only: wp, MAX_EXTENT, MAX_DIMENSIONS, &
+                         DEFAULT_SCALE, DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, DEFAULT_LACUNARITY
     implicit none
     private
 
-    public :: read_int_arg, read_real_arg, write_binary
+    public :: terrain_config, read_config, write_binary
+
+    ! Everything needed to generate one terrain, read from a &terrain namelist.
+    ! `offsets(k)` is the base coordinate of axis k, treated uniformly: the output
+    ! axes (1 and 2) sweep from their base, axes 3.. stay fixed at theirs.
+    type :: terrain_config
+        integer :: dims, width, height, octaves
+        real(wp) :: scale, persistence, lacunarity
+        real(wp) :: offsets(MAX_DIMENSIONS)
+    end type terrain_config
 
     ! Write a generated terrain to a self-describing binary file.
     !
@@ -24,39 +35,54 @@ module io
 
 contains
 
-    subroutine read_int_arg(pos, label, lo, hi, value)
-        ! Parse command-line argument `pos` as a whole number in lo..hi. Unlike the
-        ! interactive readers, a bad argument cannot be re-prompted, so anything
-        ! invalid aborts with a message naming `label` and the allowed range.
-        integer, intent(in) :: pos, lo, hi
-        character(len=*), intent(in) :: label
-        integer, intent(out) :: value
-        character(len=64) :: buf, rng
-        integer :: ios
+    subroutine read_config(filename, cfg)
+        ! Read a &terrain namelist from `filename` into `cfg`. Every key defaults
+        ! to a sensible value, so a minimal file just works and omitted keys keep
+        ! their default. A missing file or malformed namelist aborts with a message,
+        ! as does any out-of-range value, since bad input cannot be re-prompted.
+        character(len=*), intent(in) :: filename
+        type(terrain_config), intent(out) :: cfg
+        integer :: unit, ios
+        character(len=256) :: msg
 
-        call get_command_argument(pos, buf)
-        read (buf, *, iostat=ios) value
-        if (ios /= 0) error stop 'Invalid '//label//': expected a whole number.'
-        if (value < lo .or. value > hi) then
-            write (rng, '(I0,A,I0)') lo, '-', hi
-            error stop label//' must be in '//trim(rng)//'.'
-        end if
-    end subroutine read_int_arg
+        ! Namelist variables, pre-seeded with defaults before the read overrides
+        ! whatever the file specifies.
+        integer :: dims, width, height, octaves
+        real(wp) :: scale, persistence, lacunarity
+        real(wp) :: offsets(MAX_DIMENSIONS)
+        namelist /terrain/ dims, width, height, scale, octaves, persistence, lacunarity, offsets
 
-    subroutine read_real_arg(pos, label, value)
-        ! Parse command-line argument `pos` as a real number. Any finite value is
-        ! accepted (the noise field is unbounded); non-numeric input aborts with a
-        ! message naming `label`.
-        integer, intent(in) :: pos
-        character(len=*), intent(in) :: label
-        real(wp), intent(out) :: value
-        character(len=64) :: buf
-        integer :: ios
+        dims = 2
+        width = 64
+        height = 64
+        scale = DEFAULT_SCALE
+        octaves = DEFAULT_OCTAVES
+        persistence = DEFAULT_PERSISTENCE
+        lacunarity = DEFAULT_LACUNARITY
+        offsets = 0.0_wp
 
-        call get_command_argument(pos, buf)
-        read (buf, *, iostat=ios) value
-        if (ios /= 0) error stop 'Invalid '//label//': expected a number.'
-    end subroutine read_real_arg
+        open (newunit=unit, file=filename, status='old', action='read', iostat=ios)
+        if (ios /= 0) error stop 'Could not open config file: '//filename
+        read (unit, nml=terrain, iostat=ios, iomsg=msg)
+        close (unit)
+        if (ios /= 0) error stop 'Invalid config file: '//trim(msg)
+
+        if (dims < 1 .or. dims > MAX_DIMENSIONS) error stop 'dims out of range.'
+        if (width < 1 .or. width > MAX_EXTENT) error stop 'width out of range.'
+        if (height < 1 .or. height > MAX_EXTENT) error stop 'height out of range.'
+        if (octaves < 1) error stop 'octaves must be at least 1.'
+        if (lacunarity < 1.0_wp) error stop 'lacunarity must be at least 1.'
+        if (persistence <= 0.0_wp) error stop 'persistence must be positive.'
+
+        cfg%dims = dims
+        cfg%width = width
+        cfg%height = height
+        cfg%octaves = octaves
+        cfg%scale = scale
+        cfg%persistence = persistence
+        cfg%lacunarity = lacunarity
+        cfg%offsets = offsets
+    end subroutine read_config
 
     subroutine write_binary_line(filename, heights)
         ! Write a 1D terrain as rank=1, its extent, then the raw height data.

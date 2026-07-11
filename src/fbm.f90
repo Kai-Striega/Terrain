@@ -7,21 +7,42 @@ module fbm_noise
     ! `fbm` matches the noise_fn interface, so the composition root injects it into
     ! `generate` exactly where `perlin` used to go. `fractal` exposes the octave
     ! parameters directly for tuning and testing.
+    !
+    ! `fbm` takes no parameters (the interface fixes its shape), so the tuning
+    ! values live as protected module state, configured once at startup via
+    ! `set_fbm_params`. `fbm` only reads them, which a pure function may do; the
+    ! setter is the sole writer. They default to the DEFAULT_* constants, so a
+    ! program that never calls the setter behaves exactly as before.
     use constants, only: wp, DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, DEFAULT_LACUNARITY
     use perlin_noise, only: perlin
     implicit none
     private
 
-    public :: fbm, fractal
+    public :: fbm, fractal, set_fbm_params
+
+    integer, protected :: cfg_octaves = DEFAULT_OCTAVES
+    real(wp), protected :: cfg_persistence = DEFAULT_PERSISTENCE
+    real(wp), protected :: cfg_lacunarity = DEFAULT_LACUNARITY
 
 contains
 
+    subroutine set_fbm_params(octaves, persistence, lacunarity)
+        ! Configure the octave settings that bare `fbm` uses. Meant to be called
+        ! once at startup, before any terrain is generated.
+        integer, intent(in) :: octaves
+        real(wp), intent(in) :: persistence, lacunarity
+        cfg_octaves = octaves
+        cfg_persistence = persistence
+        cfg_lacunarity = lacunarity
+    end subroutine set_fbm_params
+
     pure function fbm(coords) result(val)
-        ! Perlin-based fBm at the d-dimensional point coords(:), using the default
-        ! octave settings. This is the noise_fn plugged into `generate`.
+        ! Perlin-based fBm at the d-dimensional point coords(:), using the octave
+        ! settings held in module state. This is the noise_fn plugged into
+        ! `generate`.
         real(wp), intent(in) :: coords(:)
         real(wp) :: val
-        val = fractal(coords, DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, DEFAULT_LACUNARITY)
+        val = fractal(coords, cfg_octaves, cfg_persistence, cfg_lacunarity)
     end function fbm
 
     pure function fractal(coords, octaves, persistence, lacunarity) result(val)

@@ -1,64 +1,59 @@
 program main
     ! Composition root: the one place that knows about all the concrete pieces and
-    ! wires them together. Fully non-interactive: it reads the noise dimension
-    ! count, grid size, and a fixed offset for each axis beyond the two shown from
-    ! the command line, injects the N-dimensional Perlin function into the generic
+    ! wires them together. It reads a namelist config file describing the noise
+    ! dimension count, grid size, fBm settings, and a fixed offset for each axis
+    ! beyond the two shown, injects the N-dimensional fBm function into the generic
     ! terrain generator, and writes the resulting 1D line or 2D slice to a binary
     ! file. Argument layout:
     !
-    !   terrain <output-file> <dims> <width> <height> [offset_axis3 ... offset_axisN]
+    !   terrain <config-file> <output-file>
     !
-    ! The file comes first; one offset is required per axis above 2 (none for
-    ! 1D/2D), trailing at the end. For 1D output width is the line length and height
-    ! is ignored.
-    use constants, only: wp, DEFAULT_SCALE, MAX_EXTENT, MAX_DIMENSIONS
-    use io, only: read_int_arg, read_real_arg, write_binary
-    use fbm_noise, only: fbm
+    ! The config file holds every generation parameter (see io's terrain_config and
+    ! the sample example.nml); the output path stays on the command line so one
+    ! config can drive several runs. For 1D output width is the line length and
+    ! height is ignored.
+    use constants, only: wp
+    use io, only: terrain_config, read_config, write_binary
+    use fbm_noise, only: fbm, set_fbm_params
     use terrain, only: generate
     implicit none
 
-    integer :: width, height, dims, k, noff, arg_len
+    integer :: arg_len
+    type(terrain_config) :: cfg
     real(wp), allocatable :: grid(:, :), line(:), template(:)
-    character(len=32) :: label
-    character(len=:), allocatable :: outfile
+    character(len=:), allocatable :: configfile, outfile
 
-    ! Read the fixed leading arguments, then work out how many offsets (and thus
-    ! total arguments) this dimension count needs, so we fail fast on misuse.
-    if (command_argument_count() < 4) then
-        error stop 'Usage: terrain <output-file> <dims> <width> <height> [offsets...]'
+    if (command_argument_count() /= 2) then
+        error stop 'Usage: terrain <config-file> <output-file>'
     end if
+
     call get_command_argument(1, length=arg_len)
+    allocate (character(len=arg_len) :: configfile)
+    call get_command_argument(1, configfile)
+    call get_command_argument(2, length=arg_len)
     allocate (character(len=arg_len) :: outfile)
-    call get_command_argument(1, outfile)
-    call read_int_arg(2, 'dimensions', 1, MAX_DIMENSIONS, dims)
-    call read_int_arg(3, 'width', 1, MAX_EXTENT, width)
-    call read_int_arg(4, 'height', 1, MAX_EXTENT, height)
+    call get_command_argument(2, outfile)
 
-    noff = max(0, dims - 2)
-    if (command_argument_count() /= 4 + noff) then
-        error stop 'Wrong argument count; expected one offset per axis above 2.'
-    end if
+    call read_config(configfile, cfg)
+    call set_fbm_params(cfg%octaves, cfg%persistence, cfg%lacunarity)
 
-    ! Axes 1 and 2 track the output; axes 3..d are held at a fixed offset taken from
-    ! the command line, so raising d selects different slices of the field. The
-    ! offset for axis k sits at argument k+2 (axis 3 -> arg 5, and so on).
-    allocate (template(dims))
-    template = 0.0_wp
-    do k = 3, dims
-        write (label, '(A,I0)') 'offset for axis ', k
-        call read_real_arg(k + 2, trim(label), template(k))
-    end do
+    ! offsets(k) is the base coordinate for axis k, with no special-casing: the
+    ! output axes (1 and 2) sweep from their base and the rest stay fixed, so
+    ! raising d selects different slices of the field and offsetting any axis shifts
+    ! where sampling begins.
+    allocate (template(cfg%dims))
+    template = cfg%offsets(1:cfg%dims)
 
-    if (dims == 1) then
+    if (cfg%dims == 1) then
         ! 1D noise: a single line of values, so the output is a 1D array. Only the
-        ! width (line length) is used here; the height argument is ignored.
-        allocate (line(width))
-        call generate(line, DEFAULT_SCALE, template, fbm)
+        ! width (line length) is used here; the height is ignored.
+        allocate (line(cfg%width))
+        call generate(line, cfg%scale, template, fbm)
         call write_binary(outfile, line)
     else
         ! 2D or higher: a grid slice, so the output is a 2D array.
-        allocate (grid(width, height))
-        call generate(grid, DEFAULT_SCALE, template, fbm)
+        allocate (grid(cfg%width, cfg%height))
+        call generate(grid, cfg%scale, template, fbm)
         call write_binary(outfile, grid)
     end if
 end program main
