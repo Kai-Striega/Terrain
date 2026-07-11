@@ -19,5 +19,5 @@ module constants
     ! How far apart, in noise space, adjacent grid cells are sampled. Perlin
     ! noise is 0 at integer coordinates, so a fractional step is what makes the
     ! terrain vary across a small grid. Larger = more rugged, smaller = smoother.
-    real(wp), parameter :: DEFAULT_SCALE = 0.3_wp
+    real(wp), parameter :: DEFAULT_SCALE = 0.06_wp
 end module constants
