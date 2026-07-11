@@ -3,10 +3,10 @@
 **NOTE 1**: This is me mucking around with a toy projcet, it is NOT production
 ready.
 
-**NOTE 2**: I haven't got around to including output yet, as I haven't found
-a nice way to plot the visualisations, and don't want to spam the terminal
-with massive arrays. This will need to be implemented.
+Example 2D terrain, generated from `example.nml` and rendered as a 3D surface by
+`scripts/visualise.py`:
 
+![A 2D fractal-noise terrain drawn as a 3D surface of rolling hills](static/hills.png)
 
 ## Running the terrain:
 
