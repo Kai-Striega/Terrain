@@ -3,6 +3,7 @@ module io
     ! terrain output.
     use constants, only: wp, MAX_EXTENT, MAX_DIMENSIONS, &
                          DEFAULT_SCALE, DEFAULT_OCTAVES, DEFAULT_PERSISTENCE, DEFAULT_LACUNARITY
+    use, intrinsic :: iso_fortran_env, only: int32
     implicit none
     private
 
@@ -26,8 +27,10 @@ module io
     !   int32   extent(1..rank)  array extents, one per rank
     !   real32  data(...)        heights, in Fortran column-major element order
     !
-    ! `data` is written as `wp` (real32); a reader reconstructs the shape from the
-    ! header extents. The bytes are native endianness (little-endian on x86).
+    ! The header fields are written as `int32` explicitly (not default integer),
+    ! and `data` as `wp` (real32); a reader reconstructs the shape from the header
+    ! extents. The whole file is little-endian on every host: `open_output` forces
+    ! the byte order, so the format is a stable contract independent of the build.
     interface write_binary
         module procedure write_binary_line
         module procedure write_binary_grid
@@ -91,8 +94,8 @@ contains
         integer :: unit, ios
 
         call open_output(filename, unit)
-        write (unit) 1
-        write (unit) size(heights)
+        write (unit) 1_int32
+        write (unit) int(size(heights), int32)
         write (unit) heights
         close (unit, iostat=ios)
     end subroutine write_binary_line
@@ -105,21 +108,24 @@ contains
         integer :: unit, ios
 
         call open_output(filename, unit)
-        write (unit) 2
-        write (unit) size(heights, 1), size(heights, 2)
+        write (unit) 2_int32
+        write (unit) int(size(heights, 1), int32), int(size(heights, 2), int32)
         write (unit) heights
         close (unit, iostat=ios)
     end subroutine write_binary_grid
 
     subroutine open_output(filename, unit)
         ! Open `filename` for unformatted stream writing, replacing any existing
-        ! file. Aborts rather than returning a partial file on failure.
+        ! file. Aborts rather than returning a partial file on failure. `convert`
+        ! forces little-endian bytes regardless of host byte order, so the format
+        ! stays a stable contract; it is a widely supported gfortran/Intel
+        ! extension (the rest of the I/O is standard stream access).
         character(len=*), intent(in) :: filename
         integer, intent(out) :: unit
         integer :: ios
 
         open (newunit=unit, file=filename, access='stream', form='unformatted', &
-              status='replace', action='write', iostat=ios)
+              status='replace', action='write', convert='little_endian', iostat=ios)
         if (ios /= 0) error stop 'Could not open output file: '//filename
     end subroutine open_output
 
