@@ -3,6 +3,7 @@ program check
     ! reports as a failing test.
     use constants, only: wp, DEFAULT_SCALE
     use perlin_noise, only: perlin
+    use fbm_noise, only: fbm, fractal
     use terrain, only: generate
     implicit none
 
@@ -36,6 +37,27 @@ program check
     ! real32 result of the computation, checked to REG_TOL (see above).
     if (abs(perlin([1.7_wp, 2.3_wp]) - (-0.110058397_wp)) > REG_TOL) &
         error stop 'perlin value drifted; noise is no longer reproducible'
+
+    ! fBm stays within the same ~[-1, 1] range as perlin: the octave amplitudes
+    ! sum to `norm` and the result is divided by it, so scattered points in any
+    ! dimension cannot exceed the bound perlin already respects.
+    do d = 1, 14
+        do k = 0, 300
+            v = fbm([(0.13_wp*real(k, wp) + 0.31_wp*real(i, wp), i=1, d)])
+            if (v < -1.0_wp - TOL .or. v > 1.0_wp + TOL) error stop 'fbm out of [-1,1]'
+        end do
+    end do
+
+    ! A single octave of fBm is exactly plain perlin: with octaves=1 the loop runs
+    ! once at frequency 1 and amplitude 1, and dividing by norm (= 1) is a no-op.
+    ! This pins the normalisation and the octave loop together.
+    if (abs(fractal([1.7_wp, 2.3_wp], 1, 0.5_wp, 2.0_wp) - perlin([1.7_wp, 2.3_wp])) > REG_TOL) &
+        error stop 'single-octave fBm should equal perlin'
+
+    ! Deterministic regression for the default multi-octave fBm, pinned the same
+    ! way as perlin above so a change to the octave maths is caught.
+    if (abs(fbm([1.7_wp, 2.3_wp]) - (-0.174661189_wp)) > REG_TOL) &
+        error stop 'fbm value drifted; fractal noise is no longer reproducible'
 
     ! generate fills a rank-1 array for a 1D field (output shape follows d)...
     block

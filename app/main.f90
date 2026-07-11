@@ -13,7 +13,7 @@ program main
     ! is ignored.
     use constants, only: wp, DEFAULT_SCALE, MAX_EXTENT, MAX_DIMENSIONS
     use io, only: read_int_arg, read_real_arg, write_binary
-    use perlin_noise, only: perlin
+    use fbm_noise, only: fbm
     use terrain, only: generate
     implicit none
 
@@ -53,12 +53,12 @@ program main
         ! 1D noise: a single line of values, so the output is a 1D array. Only the
         ! width (line length) is used here; the height argument is ignored.
         allocate (line(width))
-        call generate(line, DEFAULT_SCALE, template, perlin)
+        call generate(line, DEFAULT_SCALE, template, fbm)
         call write_binary(outfile, line)
     else
         ! 2D or higher: a grid slice, so the output is a 2D array.
         allocate (grid(width, height))
-        call generate(grid, DEFAULT_SCALE, template, perlin)
+        call generate(grid, DEFAULT_SCALE, template, fbm)
         call write_binary(outfile, grid)
     end if
 end program main
