@@ -1,0 +1,10 @@
+&terrain
+  dims        = 2      ! noise dimensions, 1..15 (1D line or 2D+ grid slice)
+  width       = 128    ! axis-1 extent (line length for 1D)
+  height      = 128    ! axis-2 extent (ignored for 1D)
+  scale       = 0.01   ! spacing between samples in noise space; smaller = smoother
+  octaves     = 5      ! fBm layers summed; more = finer detail
+  persistence = 0.5    ! per-octave amplitude falloff
+  lacunarity  = 2.0    ! per-octave frequency growth
+  offsets     = 0.0    ! offsets(n) is the base coordinate of axis n (shifts sampling)
+/
