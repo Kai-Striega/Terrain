@@ -10,6 +10,9 @@ The generator writes a self-describing binary file (see ``src/io.f90``):
     int32   extent[rank]     one extent per rank
     float32 data[...]        heights, Fortran column-major (order='F')
 
+The format is defined as little-endian (the generator forces it on every host),
+so the '<' dtypes below match it regardless of the machine that wrote the file.
+
 Only the 1D and 2D cases are handled here: a 1D line is drawn as a value-vs-
 position line plot, and a 2D grid as a 3D surface with height as the z-axis.
 
